@@ -1,0 +1,15 @@
+# Working on lender-example
+
+- This repository is public: no password, no key, no person's address.
+- Everything about the company is made up and says so. It is never shown as a client.
+- **A merge to `main` is live within a minute:** the server runs `update.sh` from here as root. Read a change with that in mind.
+- `update.sh` runs every minute, so running it again must change nothing. It is tried on a local copy first, also going from the version that runs now (`NO_FETCH=1 ADDRESS=localhost MY_ADDRESS=127.0.0.1`, with `SECRETS` in a temporary folder).
+- After a merge, read https://lender.transformaitive.com/_status.txt until it says READY with the new version.
+- The status page is for anyone: no login, password or name in it.
+- Every fresh Fineract has the same well-known password. The web address opens only after `lender.py` has replaced it; keep that order.
+- A login is renewed only on a clear 401. Fineract that is slow or down must never lead to new passwords.
+- The loans are made once and then left alone, because people work on them. Their dates count from the day they were made.
+- The versions are fixed in `update.sh`. A new Fineract changes its database at its first start and cannot go back: try it on a copy, and ask first.
+- Behind Caddy, Fineract needs `X-Forwarded-Port 443`, or signing in fails with an error about a port.
+- A change to `server.sh` or `azure.sh` reaches the server only when Martijn runs `bash azure.sh start` in Cloud Shell.
+- Anything that costs money, opens the server further or removes data waits for Martijn's yes.
