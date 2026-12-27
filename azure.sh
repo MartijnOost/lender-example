@@ -26,9 +26,10 @@ start)
       [ "$(az provider show -n $part --query registrationState -o tsv)" = Registered ] || { echo "Switching on $part..."; az provider register -n $part --wait; }
     done
     # A new subscription may not use every server in every place: Azure can close a size there, or give no room for its
-    # family (a "quota" of 0). Belgium first, then other places in the EU. All three sizes have 2 processors and 4 GB.
+    # family (a "quota" of 0; more can be asked for under Quotas in the portal). Belgium first, then other places in the
+    # EU, without West Europe, which takes no new customers. All three sizes have 2 processors and 4 GB.
     PLACE=
-    for place in belgiumcentral westeurope francecentral germanywestcentral northeurope swedencentral italynorth spaincentral polandcentral; do
+    for place in belgiumcentral francecentral germanywestcentral northeurope swedencentral italynorth spaincentral polandcentral; do
       room=$(az vm list-usage -l $place --query '[].[name.value, limit, currentValue]' -o tsv 2>/dev/null || true)
       free() { awk -F'\t' -v f="$1" 'tolower($1) == tolower(f) {print $2 - $3; there = 1} END {if (!there) print 0}' <<<"$room"; }
       for try in Standard_B2als_v2:standardBasv2Family Standard_B2ls_v2:standardBsv2Family Standard_B2s:standardBSFamily; do
@@ -42,7 +43,7 @@ start)
     if [ -z "$PLACE" ]; then
       echo "Azure gives this subscription no small server in any of these places. No server was made."
       echo "Kinds of server it does have room for (kind, processors):"
-      for place in belgiumcentral westeurope northeurope; do
+      for place in belgiumcentral germanywestcentral northeurope; do
         echo "$place:"; az vm list-usage -l $place --query '[].[name.value, limit]' -o tsv 2>/dev/null | awk -F'\t' '$1 ~ /Family$/ && $2 >= 2 {print "  " $1, $2}' | head -15
       done
       exit 1
