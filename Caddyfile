@@ -1,0 +1,44 @@
+{
+	admin off
+}
+
+{$ADDRESS} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		-Server
+	}
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /"
+	}
+	handle /_status.txt {
+		root * /public
+		header Cache-Control no-store
+		file_server
+	}
+	handle /assets/env.js {
+		rewrite * /screen.js
+		root * /screen
+		header Cache-Control no-cache
+		file_server
+	}
+	# Of Fineract itself only what the screen and an agent need: the API, and which version it is.
+	@fineract path /fineract-provider/api/* /fineract-provider/actuator/info
+	handle @fineract {
+		reverse_proxy https://127.0.0.1:8443 {
+			transport http {
+				# Its own certificate, and it never leaves this machine.
+				tls_insecure_skip_verify
+			}
+		}
+	}
+	handle /fineract-provider/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy 127.0.0.1:4200
+	}
+}

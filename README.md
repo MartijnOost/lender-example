@@ -1,1 +1,46 @@
 # lender-example
+
+A made-up lender, "Example Lending", on real and running software: [Apache Fineract](https://github.com/apache/fineract) with the [Mifos screen](https://github.com/openMF/web-app). The company, its customers and their loans are invented. It is an example of [transformAItive](https://transformaitive.com) and not a client.
+
+It lends to other made-up companies: "pay later" for the customers of a shop, and van loans for a courier.
+
+## Where
+
+- https://lender.transformaitive.com, with Fineract's own sign-in in front
+- https://lender.transformaitive.com/_status.txt says what the server did last
+
+The server stands on Microsoft Azure. It looks at `main` here every minute and does what `update.sh` says. No key to Azure is kept here.
+
+## Start it
+
+In [Azure's Cloud Shell](https://shell.azure.com), choose Bash:
+
+```
+[ -d lender-example ] || git clone https://github.com/MartijnOost/lender-example; git -C lender-example pull -q; bash lender-example/azure.sh start
+```
+
+Instead of `start`: `ready` (what did the server do last), `logins` (shows the logins, in that window only), `remove` (takes everything away). It costs about $38 a month at list price, before VAT (December 2026).
+
+## The files
+
+| File | What |
+|---|---|
+| `azure.sh` | Makes, shows and removes the server. Run by hand |
+| `server.sh` | Runs once on a new server: Docker, this repository, and a look at it every minute |
+| `update.sh` | What the server then does, every minute, only when something changed |
+| `lender.py` | Replaces the well-known first passwords, then makes the logins, customers, products and loans |
+| `Caddyfile` | The web address: what is open and what is not |
+| `screen.js` | The settings of the screen, and the line that says it is an example |
+
+## The logins
+
+Made at random on the server, and kept there in a file only its owner can read.
+
+| Login | May |
+|---|---|
+| `mifos` | everything |
+| `example-manager` | see everything; approve, pay out and write off loans |
+| `example-officer` | see everything; make customers and loan requests, record repayments |
+| `example-shop` | ask for a loan and look at loans. Meant for a system or an agent: the screen does not open its customer pages for it |
+
+Fineract is a project of the Apache Software Foundation and Mifos of the Mifos Initiative. Neither has anything to do with this example. Their software is used as it is and not copied here.
