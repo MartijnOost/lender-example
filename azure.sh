@@ -1,7 +1,7 @@
 #!/bin/bash
 # A made-up lender on Fineract, on one server on Microsoft Azure. Run it in Azure's Cloud Shell (Bash).
 #
-#   bash azure.sh start       makes the server (about $38 a month, list price before VAT), or brings an older one up to
+#   bash azure.sh start       makes the server ($38 to $42 a month, list price before VAT), or brings an older one up to
 #                             date. Run it again and nothing is made twice.
 #   bash azure.sh ready       says what the server did last
 #   bash azure.sh logins      shows the logins in this window only
@@ -25,25 +25,42 @@ start)
     for part in Microsoft.Compute Microsoft.Network Microsoft.Storage; do
       [ "$(az provider show -n $part --query registrationState -o tsv)" = Registered ] || { echo "Switching on $part..."; az provider register -n $part --wait; }
     done
-    # A new subscription may not use every server in every place. Belgium first, then its neighbours.
+    # A new subscription may not use every server in every place: Azure can close a size there, or give no room for its
+    # family (a "quota" of 0). Belgium first, then other places in the EU. All three sizes have 2 processors and 4 GB.
     PLACE=
-    if [ "$(az group exists -n $NAME)" = true ]; then PLACES=$(az group show -n $NAME --query location -o tsv); else PLACES="belgiumcentral westeurope francecentral germanywestcentral northeurope"; fi
-    for place in $PLACES; do
-      for size in Standard_B2als_v2 Standard_B2s; do
-        echo "Asking whether $size may be used in $place..."
-        may=$(az vm list-skus -l "$place" --size $size --all --query "[?name=='$size' && resourceType=='virtualMachines'] | [0].length(restrictions[?type=='Location'])" -o tsv 2>/dev/null || true)
+    for place in belgiumcentral westeurope francecentral germanywestcentral northeurope swedencentral italynorth spaincentral polandcentral; do
+      room=$(az vm list-usage -l $place --query '[].[name.value, limit, currentValue]' -o tsv 2>/dev/null || true)
+      free() { awk -F'\t' -v f="$1" 'tolower($1) == tolower(f) {print $2 - $3; there = 1} END {if (!there) print 0}' <<<"$room"; }
+      for try in Standard_B2als_v2:standardBasv2Family Standard_B2ls_v2:standardBsv2Family Standard_B2s:standardBSFamily; do
+        size=${try%:*} family=${try#*:}
+        if [ "$(free cores)" -lt 2 ] || [ "$(free $family)" -lt 2 ]; then echo "$place: no room for $size"; continue; fi
+        may=$(az vm list-skus -l $place --size $size --all --query "[?name=='$size' && resourceType=='virtualMachines'] | [0].length(restrictions[?type=='Location'])" -o tsv 2>/dev/null || true)
         if [ "$may" = 0 ]; then PLACE=$place SIZE=$size; break 2; fi
+        echo "$place: $size is closed for this subscription"
       done
     done
-    [ -n "$PLACE" ] || { echo "Azure does not let this subscription make a small server in these places. Nothing was made that costs money."; exit 1; }
+    if [ -z "$PLACE" ]; then
+      echo "Azure gives this subscription no small server in any of these places. No server was made."
+      echo "Kinds of server it does have room for (kind, processors):"
+      for place in belgiumcentral westeurope northeurope; do
+        echo "$place:"; az vm list-usage -l $place --query '[].[name.value, limit]' -o tsv 2>/dev/null | awk -F'\t' '$1 ~ /Family$/ && $2 >= 2 {print "  " $1, $2}' | head -15
+      done
+      exit 1
+    fi
     echo "Making the server: $SIZE in $PLACE. This takes a few minutes."
-    az group create -n $NAME -l "$PLACE" -o none
-    az network nsg create -g $NAME -n $NAME -o none
+    [ "$(az group exists -n $NAME)" = true ] || az group create -n $NAME -l $PLACE -o none
+    # What an earlier try left in another place cannot be used here. There is no server, so nothing hangs on it.
+    old=$(az network public-ip show -g $NAME -n $NAME --query location -o tsv 2>/dev/null || true)
+    if [ -n "$old" ] && [ "$old" != $PLACE ]; then
+      az network public-ip delete -g $NAME -n $NAME
+      az network nsg delete -g $NAME -n $NAME
+    fi
+    az network nsg create -g $NAME -n $NAME -l $PLACE -o none
     az network nsg rule create -g $NAME --nsg-name $NAME -n web --priority 100 --direction Inbound --access Allow --protocol Tcp --source-address-prefixes Internet --destination-port-ranges 80 443 -o none
-    az network public-ip create -g $NAME -n $NAME --sku Standard --allocation-method Static --version IPv4 -o none
+    az network public-ip create -g $NAME -n $NAME -l $PLACE --sku Standard --allocation-method Static --version IPv4 --only-show-errors -o none
     # The key is made because Azure asks for one. No door is open in which it fits.
-    az vm create -g $NAME -n $NAME --size "$SIZE" --image Ubuntu2404 --admin-username example --generate-ssh-keys \
-      --nsg $NAME --public-ip-address $NAME --storage-sku StandardSSD_LRS --custom-data server.sh -o none
+    az vm create -g $NAME -n $NAME -l $PLACE --size $SIZE --image Ubuntu2404 --admin-username example --generate-ssh-keys \
+      --nsg $NAME --public-ip-address $NAME --storage-sku StandardSSD_LRS --custom-data server.sh --only-show-errors -o none
   else
     echo "The server is there. It gets the newest server.sh."
     on_server @server.sh | tail -5
