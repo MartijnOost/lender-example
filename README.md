@@ -19,7 +19,7 @@ In [Azure's Cloud Shell](https://shell.azure.com), choose Bash:
 [ -d lender-example ] || git clone https://github.com/MartijnOost/lender-example; git -C lender-example pull -q; bash lender-example/azure.sh start
 ```
 
-Instead of `start`: `ready` (what did the server do last), `logins` (shows the logins, in that window only), `remove` (takes everything away). It costs about $38 a month at list price, before VAT (December 2026).
+Instead of `start`: `ready` (what did the server do last), `logins` (shows the logins, in that window only), `remove` (takes everything away). It costs $38 to $42 a month at list price, before VAT (December 2026), depending on which server Azure has room for.
 
 ## The files
 
