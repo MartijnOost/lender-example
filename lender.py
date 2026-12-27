@@ -3,10 +3,11 @@
 
   lender.py setup    makes the logins, customers, loan products and loans. What is there already stays; what is missing is made.
   lender.py logins   shows the logins
+  lender.py lock KEY shows the logins Harbour's explorer uses, locked with the public key in the file KEY
 
 The logins are made here, at random, and kept in one file on the server, readable only by its owner.
 """
-import base64, json, os, pathlib, secrets, ssl, sys, time, urllib.error, urllib.request
+import base64, json, os, pathlib, secrets, ssl, subprocess, sys, time, urllib.error, urllib.request
 from datetime import date, timedelta
 
 API = os.environ.get("API", "https://localhost:8443/fineract-provider/api/v1")
@@ -192,8 +193,18 @@ def keep(logins):
     os.replace(new, FILE)
 
 
+def lock(key, who):
+    """One line for each of these logins, locked with somebody's public key: only they can open it."""
+    logins = json.loads(open(FILE).read())
+    for name in who:
+        text = json.dumps({"name": logins[name][0], "password": logins[name][1]}).encode()
+        locked = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", key, "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"], input=text, capture_output=True, check=True).stdout
+        print(name, base64.b64encode(locked).decode())
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else ""
     if what == "setup": setup()
     elif what == "logins": print("\n".join(f"{k:8} {v[0]:16} {v[1]}" for k, v in json.loads(FILE.read_text()).items()))
+    elif what == "lock" and len(sys.argv) == 3: lock(sys.argv[2], ("officer", "manager", "shop"))  # never the owner
     else: raise SystemExit(__doc__)

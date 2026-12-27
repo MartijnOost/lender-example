@@ -69,8 +69,24 @@ main() {
     say "READY with $now"
   fi
 
+  # Harbour's explorer (harbour-pilot) may try things here with a few of the logins, never the owner's. They are locked with
+  # Harbour's public key, so what stands at /_explorer.txt can be opened by Harbour alone. Looked at every ten minutes, and
+  # made again only when that key or the logins changed. Without Harbour everything here goes on as it was.
+  local want key=$BASE/harbour.pem lines=$BASE/public/_explorer.txt
+  if [ ! -s "$lines" ] || [ "$(date +%M | tail -c 2)" = 0 ]; then
+    if curl -fsS -m 10 "${HARBOUR_KEY:-https://ati.harbour.transformaitive.nl/ati/explore/key}" -o "$key" 2>/dev/null && grep -q "BEGIN PUBLIC KEY" "$key"; then
+      want=$(cat "$key" "$SECRETS/logins.json" "$REPO/lender.py" | sha256sum | cut -c1-16)
+      if [ ! -s "$lines" ] || [ "$(cat "$BASE/locked" 2>/dev/null || true)" != "$want" ]; then
+        if LOGINS="$SECRETS/logins.json" python3 -B "$REPO/lender.py" lock "$key" > "$BASE/locked.new" 2>/dev/null; then
+          cat "$BASE/locked.new" > "$lines"; chmod 644 "$lines"; echo "$want" > "$BASE/locked"
+          say "handed the explorer's logins to Harbour, locked"
+        fi
+      fi
+    fi
+  fi
+
   # The web address. Only when it points to this server, or the certificate is asked for in vain.
-  local want; want=$(cat "$REPO/Caddyfile" "$REPO/screen.js" <(echo "$CADDY $ADDRESS v1") | sha256sum | cut -c1-16)
+  want=$(cat "$REPO/Caddyfile" "$REPO/screen.js" <(echo "$CADDY $ADDRESS v1") | sha256sum | cut -c1-16)
   if ! runs lender-caddy "$want"; then
     local mine points
     points=$(getent ahostsv4 "$ADDRESS" | awk 'NR==1{print $1}' || true)
