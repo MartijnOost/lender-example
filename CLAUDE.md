@@ -9,6 +9,9 @@
 - Every fresh Fineract has the same well-known password. The web address opens only after `lender.py` has replaced it; keep that order.
 - `/_explorer.txt` holds the officer's, manager's and shop's login for the explorer of Harbour, locked with Harbour's public key. The owner's login (`mifos`) never goes in it.
 - `example-visitor` is one login for all visitors, given out by Martijn and never put on a page. The Caddyfile stops what it sends that is not reading, because Fineract lets every login change its own password. A new address in Fineract that is asked with POST and only reads (a search) has to be added there. The status page must say "can change nothing" after a merge.
+- `door.py` and `welcome.html` (the page where a visitor chooses a password) are the same in traccar-example, apart from a few words in `welcome.html`: change both. A visitor's mail address never goes into Fineract: every login can read the list of users, and a removed user's name stays in the database.
+- Every sign-in with name and password goes through `door.py`. The Caddyfile lets only the staff it names change something; a new member of staff has to be added there.
+- `visitors.key` next to the logins makes the names and passwords of the visitors' accounts. When it is gone, every visitor needs a new link.
 - `/_visitor.txt` hands that login to the mail service (Martijn, 29 December 2026: visitors get it by mail at once), locked with the service's public key in `visitor-key.pem`. The private key stays on AWS. The file is there only while the login has been tried and holds. A new key is a change of that file.
 - Claude merges its own pull requests here, once the change has been tried on a local copy (Martijn, 27 December 2026).
 - A login is renewed only on a clear 401. Fineract that is slow or down must never lead to new passwords.

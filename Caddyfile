@@ -26,13 +26,39 @@ Disallow: /"
 		header Cache-Control no-cache
 		file_server
 	}
-	# A visitor may look and nothing else. Fineract itself still lets every login change its own password,
-	# and one visitor would lock out all the others with that. The browser sends the login with every request; the letters
-	# below are how "example-visitor" begins in it. Signing in and searching for a customer are sent like a change, and stay open.
+	# Where a visitor chooses a password for an account of their own (door.py).
+	handle /welcome* {
+		request_body {
+			max_size 2KB
+		}
+		reverse_proxy 127.0.0.1:8099 {
+			lb_try_duration 5s
+		}
+	}
+	# Signing in goes past door.py: it puts the name of the account in the place of a visitor's mail address.
+	@sign_in {
+		method POST
+		expression `{http.request.uri.path} == "/fineract-provider/api/v1/authentication"`
+	}
+	handle @sign_in {
+		request_body {
+			max_size 2KB
+		}
+		reverse_proxy 127.0.0.1:8099 {
+			lb_try_duration 5s
+		}
+	}
+	# A visitor may look and nothing else. Fineract itself still lets every login change its own password. So only the
+	# made-up company's own people may send what is not reading: mifos (the owner), example-officer, example-manager and
+	# example-shop. The browser sends the login with every request; the letters below are how "name:" begins in it. The
+	# whole header has to fit, so a second login behind the first doesn't help. A new member of staff has to be added here.
+	# Searching for a customer is sent like a change, and stays open. Without a login Fineract itself says no.
 	@visitor_changes {
-		header_regexp Authorization "(?i:^\s*basic\s+)ZXhhbXBsZS12aXNpdG9y"
+		path /fineract-provider/*
+		header Authorization *
 		not method GET HEAD OPTIONS
-		not expression `{http.request.uri.path} in ["/fineract-provider/api/v1/authentication", "/fineract-provider/api/v2/clients/search"]`
+		not expression `{http.request.uri.path} == "/fineract-provider/api/v2/clients/search"`
+		not expression `{http.request.header.Authorization}.matches("^(?i:basic) (bWlmb3M6|ZXhhbXBsZS1vZmZpY2VyO[g-v]|ZXhhbXBsZS1tYW5hZ2VyO[g-v]|ZXhhbXBsZS1zaG9wO[g-v])[A-Za-z0-9+/]*={0,2}$")`
 	}
 	handle @visitor_changes {
 		header Content-Type application/json
