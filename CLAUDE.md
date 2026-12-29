@@ -15,6 +15,7 @@
 - The loans are made once and then left alone, because people work on them. Their dates count from the day they were made.
 - The versions are fixed in `update.sh`. A new Fineract changes its database at its first start and cannot go back: try it on a copy, and ask first.
 - Behind Caddy, Fineract needs `X-Forwarded-Port 443`, or signing in fails with an error about a port.
-- A change to `server.sh` or `azure.sh` reaches the server only when Martijn runs `bash azure.sh start` in Cloud Shell.
+- The job `Server` (`.github/workflows/server.yml`) does what somebody would otherwise type in Cloud Shell: `ready`, `update`, `restart`, `renew` (a new login for visitors). Start it with `gh api -X POST repos/MartijnOost/lender-example/actions/workflows/server.yml/dispatches -f ref=main -f 'inputs[what]=ready'`. A merge that changes `server.sh` starts `update` by itself. Never give Martijn a command to paste (29 December 2026).
+- That job holds no password: Azure knows it by GitHub's statement (`azure.sh access`). Its log is for anyone, so it never does `logins` or `visitor`. Making or removing the server is not in it: that costs money or removes data, waits for Martijn's yes, and is then done in his browser.
 - `azure.sh` looks for the lender in all subscriptions this sign-in can see, because Cloud Shell can open in another one (seen on 29 December 2026). It makes a server only when each of them, and the web address, says there is none.
 - Anything that costs money, opens the server further or removes data waits for Martijn's yes.

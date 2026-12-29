@@ -1,0 +1,45 @@
+# Does on the server what azure.sh can do, so nobody has to type in a Cloud Shell. There is no password or key: Azure
+# knows this repository and this branch, and lets it do three things on this one server. "bash azure.sh access" set that up.
+# This log is for anyone to read. So nothing here shows a login, and making or removing the server is not in here:
+# that costs money or takes data away, and waits for Martijn's yes.
+name: Server
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "ready: what did it do last. update: newest server.sh. restart. renew: new login for visitors."
+        type: choice
+        options: [ready, update, restart, renew]
+        default: ready
+  push:
+    branches: [main]
+    paths: [server.sh]
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: server
+jobs:
+  server:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WHAT: ${{ github.event_name == 'push' && 'update' || inputs.what }}
+      CLIENT: ""
+      TENANT: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Sign in to Azure
+        run: |
+          [ -n "$CLIENT" ] || { echo "Azure does not know this job yet: run azure.sh access first."; exit 1; }
+          token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)
+          echo "::add-mask::$token"
+          az login --service-principal --username "$CLIENT" --tenant "$TENANT" --federated-token "$token" --output none
+      - name: Do it
+        run: |
+          case "$WHAT" in ready|update|restart|renew) bash azure.sh "$WHAT" ;; *) echo "Not something this job does."; exit 1 ;; esac
+      - name: Is the lender well?
+        run: bash after.sh https://lender.transformaitive.com "$WHAT"
