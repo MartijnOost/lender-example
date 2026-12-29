@@ -26,8 +26,8 @@ jobs:
     timeout-minutes: 30
     env:
       WHAT: ${{ github.event_name == 'push' && 'update' || inputs.what }}
-      CLIENT: ""
-      TENANT: ""
+      CLIENT: e2c4ab9b-2d6d-4212-b939-a970b24fb5ca
+      TENANT: 65eba619-ac8b-4073-8a61-a24e0bd1be5f
     steps:
       - uses: actions/checkout@v4
         with:
