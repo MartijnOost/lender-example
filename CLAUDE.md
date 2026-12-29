@@ -8,6 +8,7 @@
 - The status page is for anyone: no login, password or name in it.
 - Every fresh Fineract has the same well-known password. The web address opens only after `lender.py` has replaced it; keep that order.
 - `/_explorer.txt` holds the officer's, manager's and shop's login for the explorer of Harbour, locked with Harbour's public key. The owner's login (`mifos`) never goes in it.
+- `example-visitor` is one login for all visitors, given out by Martijn and never put on a page. The Caddyfile stops what it sends that is not reading, because Fineract lets every login change its own password. A new address in Fineract that is asked with POST and only reads (a search) has to be added there. The status page must say "can change nothing" after a merge.
 - Claude merges its own pull requests here, once the change has been tried on a local copy (Martijn, 27 December 2026).
 - A login is renewed only on a clear 401. Fineract that is slow or down must never lead to new passwords.
 - The loans are made once and then left alone, because people work on them. Their dates count from the day they were made.

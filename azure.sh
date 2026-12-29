@@ -5,6 +5,8 @@
 #                             date. Run it again and nothing is made twice.
 #   bash azure.sh ready       says what the server did last
 #   bash azure.sh logins      shows the logins in this window only
+#   bash azure.sh visitor     shows the login for visitors, who may only look
+#   bash azure.sh visitor new   gives it a new password; the old one stops at once
 #   bash azure.sh remove      takes everything away, so nothing costs money any more
 #
 # From the internet only the web address is open, with Fineract's own sign-in in front. There is no way in with SSH; what
@@ -74,6 +76,11 @@ ready)
 logins)
   on_server "python3 -B /opt/lender-example/repo/lender.py logins"
   ;;
+visitor)
+  AT=/opt/lender-example/repo/lender.py
+  echo "Asking the server. This takes about a minute. Send this to who asked for it: https://$WEB"
+  if [ "${2:-}" = new ]; then on_server "python3 -B $AT renew && python3 -B $AT visitor"; else on_server "python3 -B $AT visitor"; fi
+  ;;
 remove)
   [ "$(az group exists -n $NAME)" = true ] || { echo "There is nothing to remove."; exit 0; }
   az resource list -g $NAME --query '[].{name:name, type:type}' -o table
@@ -82,5 +89,5 @@ remove)
   az group delete -n $NAME --yes
   echo "Removed. $WEB still points to the old address: take that away too."
   ;;
-*) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

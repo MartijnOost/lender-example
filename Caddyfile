@@ -26,6 +26,18 @@ Disallow: /"
 		header Cache-Control no-cache
 		file_server
 	}
+	# A visitor may look and nothing else. Fineract itself still lets every login change its own password,
+	# and one visitor would lock out all the others with that. The browser sends the login with every request; the letters
+	# below are how "example-visitor" begins in it. Signing in and searching for a customer are sent like a change, and stay open.
+	@visitor_changes {
+		header_regexp Authorization "(?i:^\s*basic\s+)ZXhhbXBsZS12aXNpdG9y"
+		not method GET HEAD OPTIONS
+		not expression `{http.request.uri.path} in ["/fineract-provider/api/v1/authentication", "/fineract-provider/api/v2/clients/search"]`
+	}
+	handle @visitor_changes {
+		header Content-Type application/json
+		respond `{"httpStatusCode":"403","defaultUserMessage":"This login is for looking around only. Nothing was changed.","developerMessage":"This login is for looking around only. Nothing was changed.","userMessageGlobalisationCode":"error.msg.look.only","errors":[]}` 403
+	}
 	# Of Fineract itself only what the screen and an agent need: the API, and which version it is.
 	@fineract path /fineract-provider/api/* /fineract-provider/actuator/info
 	handle @fineract {

@@ -3,6 +3,9 @@
 
   lender.py setup    makes the logins, customers, loan products and loans. What is there already stays; what is missing is made.
   lender.py logins   shows the logins
+  lender.py visitor  shows the login for visitors, who may only look
+  lender.py renew    gives the visitors' login a new password; the old one stops at once
+  lender.py check WEB  tries on https://WEB that a visitor can look and can change nothing
   lender.py lock KEY shows the logins Harbour's explorer uses, locked with the public key in the file KEY
 
 The logins are made here, at random, and kept in one file on the server, readable only by its owner.
@@ -67,6 +70,8 @@ ROLES = {
     "officer": ("Loan officer", READ + ["CREATE_CLIENT", "UPDATE_CLIENT", "ACTIVATE_CLIENT", "CREATE_LOAN", "UPDATE_LOAN", "WITHDRAW_LOAN", "REPAYMENT_LOAN", "CREATE_LOANCHARGE", "CREATE_LOANNOTE"]),
     "manager": ("Credit manager", READ + ["CREATE_CLIENT", "UPDATE_CLIENT", "ACTIVATE_CLIENT", "CREATE_LOAN", "UPDATE_LOAN", "WITHDRAW_LOAN", "REPAYMENT_LOAN", "CREATE_LOANCHARGE", "WAIVE_LOANCHARGE", "CREATE_LOANNOTE",
                 "APPROVE_LOAN", "APPROVALUNDO_LOAN", "REJECT_LOAN", "DISBURSE_LOAN", "DISBURSALUNDO_LOAN", "ADJUST_LOAN", "WRITEOFF_LOAN", "UNDOWRITEOFF_LOAN", "WAIVEINTERESTPORTION_LOAN", "CLOSE_LOAN", "CLOSE_CLIENT", "REJECT_CLIENT"]),
+    # For people who want to look around: one login for all of them, given by Martijn to who asks. The Caddyfile holds it to looking too.
+    "visitor": ("Visitor", READ),
     "shop": ("Partner shop", ["READ_CLIENT", "READ_LOAN", "READ_LOANPRODUCT", "CREATE_LOAN", "WITHDRAW_LOAN"]),
 }
 CUSTOMERS = [("bistro", "Example Bistro"), ("lunchroom", "Example Lunchroom"), ("caterer", "Example Catering"), ("bakery", "Example Bakery"), ("courier", "Example Couriers")]
@@ -193,6 +198,41 @@ def keep(logins):
     os.replace(new, FILE)
 
 
+def renew():
+    logins = json.loads(FILE.read_text())
+    owner, (user, _), new = tuple(logins["owner"]), logins["visitor"], password()
+    number = next(u["id"] for u in call(owner, "GET", "/users") if u["username"] == user)
+    logins["visitor"] = [user, new]; keep(logins)
+    call(owner, "PUT", f"/users/{number}", {"password": new, "repeatPassword": new})
+
+
+def check(web):
+    """Through the web address, as a visitor comes in. None of these tries does harm if it is not stopped."""
+    user, word = json.loads(FILE.read_text())["visitor"]
+
+    def ask(method, path, body=None):
+        # The password goes in through stdin, so it never stands in the list of running programs.
+        more = [] if body is None else ["-H", "content-type: application/json", "--data", json.dumps(body)]
+        out = subprocess.run(["curl", "-sS", "-m", "30", "--resolve", f"{web}:443:127.0.0.1", *os.environ.get("CURL_MORE", "").split(), "-K", "-", "-w", "\n%{http_code}", "-X", method,
+                              "-H", "Fineract-Platform-TenantId: default", *more, f"https://{web}/fineract-provider/api/v1{path}"],
+                             input=f'user = "{user}:{word}"\n', capture_output=True, text=True).stdout
+        text, code = out.rsplit("\n", 1)
+        return int(code), text
+    code, text = ask("GET", "/clients")
+    if code == 0:
+        raise SystemExit("The visitors' login could not be tried yet: the web address does not answer.")
+    if code != 200:
+        raise SystemExit(f"The visitors' login cannot look: {code}.")
+    seen, users = json.loads(text)["totalFilteredRecords"], json.loads(ask("GET", "/users")[1])
+    number = next(u["id"] for u in users if u["username"] == user)
+    tries = {"change its own login": ("PUT", f"/users/{number}", {"firstname": "Example"}), "make a customer": ("POST", "/clients", {}),
+             "approve a loan": ("POST", "/loans/0?command=approve", {}), "remove a customer": ("DELETE", "/clients/0", None)}
+    went = [what for what, t in tries.items() if "for looking around only" not in ask(*t)[1]]
+    if went:
+        raise SystemExit(f"CAREFUL: the visitors' login was not stopped when it tried to {' and to '.join(went)}.")
+    print(f"The visitors' login sees {seen} customers and can change nothing.")
+
+
 def lock(key, who):
     """One line for each of these logins, locked with somebody's public key: only they can open it."""
     logins = json.loads(open(FILE).read())
@@ -206,5 +246,8 @@ if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else ""
     if what == "setup": setup()
     elif what == "logins": print("\n".join(f"{k:8} {v[0]:16} {v[1]}" for k, v in json.loads(FILE.read_text()).items()))
-    elif what == "lock" and len(sys.argv) == 3: lock(sys.argv[2], ("officer", "manager", "shop"))  # never the owner
+    elif what == "visitor": print("Name:     %s\nPassword: %s" % tuple(json.loads(FILE.read_text())["visitor"]))
+    elif what == "renew": renew()
+    elif what == "check" and len(sys.argv) == 3: check(sys.argv[2])
+    elif what == "lock" and len(sys.argv) == 3: lock(sys.argv[2], ("officer", "manager", "shop"))  # never the owner, nor the visitors
     else: raise SystemExit(__doc__)

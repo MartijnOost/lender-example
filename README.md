@@ -19,7 +19,7 @@ In [Azure's Cloud Shell](https://shell.azure.com), choose Bash:
 [ -d lender-example ] || git clone https://github.com/MartijnOost/lender-example; git -C lender-example pull -q; bash lender-example/azure.sh start
 ```
 
-Instead of `start`: `ready` (what did the server do last), `logins` (shows the logins, in that window only), `remove` (takes everything away). It costs $38 to $42 a month at list price, before VAT (December 2026), depending on which server Azure has room for.
+Instead of `start`: `ready` (what did the server do last), `logins` (shows the logins, in that window only), `visitor` (shows the login for visitors; `visitor new` gives it a new password), `remove` (takes everything away). It costs $38 to $42 a month at list price, before VAT (December 2026), depending on which server Azure has room for.
 
 ## The files
 
@@ -32,6 +32,10 @@ Instead of `start`: `ready` (what did the server do last), `logins` (shows the l
 | `Caddyfile` | The web address: what is open and what is not |
 | `screen.js` | The settings of the screen, and the line that says it is an example |
 
+## Visitors
+
+`example-visitor` may only look. Its rights in Fineract are for reading, but Fineract lets every login change its own password, and one visitor would lock out the others with that. So the web address (`Caddyfile`) stops everything from this login that is not reading. After every change here the server tries that itself, and the status page says what came out.
+
 ## The logins
 
 Made at random on the server, and kept there in a file only its owner can read.
@@ -41,6 +45,7 @@ Made at random on the server, and kept there in a file only its owner can read.
 | `mifos` | everything |
 | `example-manager` | see everything; approve, pay out and write off loans |
 | `example-officer` | see everything; make customers and loan requests, record repayments |
+| `example-visitor` | look at everything and change nothing. One login for all visitors, given to who asks for it |
 | `example-shop` | ask for a loan and look at loans. Meant for a system or an agent: the screen does not open its customer pages for it |
 
 Fineract is a project of the Apache Software Foundation and Mifos of the Mifos Initiative. Neither has anything to do with this example. Their software is used as it is and not copied here.
