@@ -6,6 +6,7 @@
   lender.py visitor  shows the login for visitors, who may only look
   lender.py renew    gives the visitors' login a new password; the old one stops at once
   lender.py check WEB  tries on https://WEB that a visitor can look and can change nothing
+  lender.py lock-visitor KEY  shows the visitors' login, locked for the mail service with the public key in the file KEY
   lender.py lock KEY shows the logins Harbour's explorer uses, locked with the public key in the file KEY
 
 The logins are made here, at random, and kept in one file on the server, readable only by its owner.
@@ -249,5 +250,8 @@ if __name__ == "__main__":
     elif what == "visitor": print("Name:     %s\nPassword: %s" % tuple(json.loads(FILE.read_text())["visitor"]))
     elif what == "renew": renew()
     elif what == "check" and len(sys.argv) == 3: check(sys.argv[2])
+    elif what == "lock-visitor" and len(sys.argv) == 3:
+        if not works(tuple(json.loads(FILE.read_text())["visitor"])): raise SystemExit("The visitors' login does not work.")
+        lock(sys.argv[2], ("visitor",))
     elif what == "lock" and len(sys.argv) == 3: lock(sys.argv[2], ("officer", "manager", "shop"))  # never the owner, nor the visitors
     else: raise SystemExit(__doc__)

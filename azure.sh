@@ -122,7 +122,7 @@ logins)
 visitor)
   AT=/opt/lender-example/repo/lender.py
   echo "Asking the server. This takes about a minute. Send this to who asked for it: https://$WEB"
-  if [ "${2:-}" = new ]; then on_server "python3 -B $AT renew && python3 -B $AT visitor"; else on_server "python3 -B $AT visitor"; fi
+  if [ "${2:-}" = new ]; then on_server "rm -f /opt/lender-example/public/_visitor.txt; python3 -B $AT renew && python3 -B $AT visitor; systemctl start lender-update.service"; else on_server "python3 -B $AT visitor"; fi
   ;;
 remove)
   az resource list -g $NAME --query '[].{name:name, type:type}' -o table
