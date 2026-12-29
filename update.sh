@@ -98,5 +98,12 @@ main() {
         -v "$BASE/caddy:/data" -v "$BASE/public:/public:ro" "$CADDY"
     fi
   fi
+
+  # Is the visitors' login held to looking? Tried through the web address, once for every new version of anything above.
+  if runs lender-caddy "$want" && [ "$(cat "$BASE/checked" 2>/dev/null || true)" != "$now $want" ]; then
+    local tried; sleep 8
+    tried=$(LOGINS="$SECRETS/logins.json" python3 -B "$REPO/lender.py" check "$ADDRESS" 2>&1 | tail -1) && echo "$now $want" > "$BASE/checked" || true
+    say "$(cut -c1-200 <<<"$tried")"
+  fi
 }
 main "$@"; exit
