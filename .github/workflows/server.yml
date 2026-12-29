@@ -42,4 +42,4 @@ jobs:
         run: |
           case "$WHAT" in ready|update|restart|renew) bash azure.sh "$WHAT" ;; *) echo "Not something this job does."; exit 1 ;; esac
       - name: Is the lender well?
-        run: bash after.sh https://lender.transformaitive.com "$WHAT"
+        run: bash after.sh https://lender.transformaitive.com "$WHAT" /fineract-provider/api/v1/clients
