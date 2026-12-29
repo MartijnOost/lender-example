@@ -38,6 +38,14 @@ Instead of `start`: `ready` (what did the server do last), `logins` (shows the l
 
 `example-visitor` may only look. Its rights in Fineract are for reading, but Fineract lets every login change its own password, and one visitor would lock out the others with that. So the web address (`Caddyfile`) stops everything from this login that is not reading. After every change here the server tries that itself, and the status page says what came out.
 
+### An account of their own
+
+A visitor who asks on the sandbox page gets a mail with a link that works once, for one day. It opens `/welcome` here (`door.py`, `welcome.html`), where they choose a password. The account has their own mail address, can only look, and is removed after 30 days; a new link gives a new password. `door.py` asks the mail service of transformaitive.com whose link it is (`/s/sandbox/whose`) and tells it when it was used. No address or password is in this repository, on the status page or in a log.
+
+Every login here may read the list of users, and Fineract keeps the name of a removed user. So the mail address never goes into Fineract: the account is called `visitor-` with twelve letters and digits, and `door.py` puts that name in the place of the address at sign-in. The key for that is on the server only.
+
+Only the made-up company's own people may change something through the web address. A new member of staff has to be added to the `Caddyfile`.
+
 ## The logins
 
 Made at random on the server, and kept there in a file only its owner can read.

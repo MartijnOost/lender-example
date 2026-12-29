@@ -12,6 +12,7 @@ main() {
   SCREEN=openmf/web-app:1.14
   POSTGRES=postgres:17-alpine
   CADDY=caddy:2.10-alpine
+  PYTHON=python:3.13-alpine
   mkdir -p "$BASE/public" "$BASE/caddy" "$BASE/db" "$SECRETS"; chmod 700 "$SECRETS"
   exec 9>"$BASE/lock"; flock -n 9 || exit 0
   STATUS=$BASE/public/_status.txt
@@ -83,6 +84,15 @@ main() {
         fi
       fi
     fi
+  fi
+
+  # The page where a visitor chooses a password, and the sign-in with a mail address. Made again when its code changed.
+  want=$(cat "$REPO/door.py" "$REPO/welcome.html" "$REPO/lender.py" <(echo "$PYTHON ${MAIL_SERVICE:-} v1") | sha256sum | cut -c1-16)
+  if ! runs lender-door "$want"; then
+    mkdir -p "$BASE/door"; chmod 700 "$BASE/door"
+    again lender-door "$PYTHON" "$want" --network host --init --memory 100m --read-only --cap-drop ALL -e SANDBOX=loans -e SOFTWARE=lender -e MAIL_SERVICE="${MAIL_SERVICE:-}" -e LOGINS=/keys/logins.json \
+      -v "$REPO:/app:ro" -v "$SECRETS:/keys:ro" -v "$BASE/door:/state" "$PYTHON" python3 -B /app/door.py
+    say "opened the page where a visitor chooses a password"
   fi
 
   # The web address. Only when it points to this server, or the certificate is asked for in vain.

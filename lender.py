@@ -11,7 +11,7 @@
 
 The logins are made here, at random, and kept in one file on the server, readable only by its owner.
 """
-import base64, json, os, pathlib, secrets, ssl, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, hmac, json, os, pathlib, secrets, ssl, subprocess, sys, time, urllib.error, urllib.request
 from datetime import date, timedelta
 
 API = os.environ.get("API", "https://localhost:8443/fineract-provider/api/v1")
@@ -71,7 +71,8 @@ ROLES = {
     "officer": ("Loan officer", READ + ["CREATE_CLIENT", "UPDATE_CLIENT", "ACTIVATE_CLIENT", "CREATE_LOAN", "UPDATE_LOAN", "WITHDRAW_LOAN", "REPAYMENT_LOAN", "CREATE_LOANCHARGE", "CREATE_LOANNOTE"]),
     "manager": ("Credit manager", READ + ["CREATE_CLIENT", "UPDATE_CLIENT", "ACTIVATE_CLIENT", "CREATE_LOAN", "UPDATE_LOAN", "WITHDRAW_LOAN", "REPAYMENT_LOAN", "CREATE_LOANCHARGE", "WAIVE_LOANCHARGE", "CREATE_LOANNOTE",
                 "APPROVE_LOAN", "APPROVALUNDO_LOAN", "REJECT_LOAN", "DISBURSE_LOAN", "DISBURSALUNDO_LOAN", "ADJUST_LOAN", "WRITEOFF_LOAN", "UNDOWRITEOFF_LOAN", "WAIVEINTERESTPORTION_LOAN", "CLOSE_LOAN", "CLOSE_CLIENT", "REJECT_CLIENT"]),
-    # For people who want to look around: one login for all of them, given by Martijn to who asks. The Caddyfile holds it to looking too.
+    # For people who want to look around: one login that many share, and an account of their own
+    # for who asks (door.py). The Caddyfile holds them all to looking too.
     "visitor": ("Visitor", READ),
     "shop": ("Partner shop", ["READ_CLIENT", "READ_LOAN", "READ_LOANPRODUCT", "CREATE_LOAN", "WITHDRAW_LOAN"]),
 }
@@ -125,6 +126,9 @@ def setup():
     ready()
     logins = json.loads(FILE.read_text()) if FILE.exists() else {}
     made = 0
+    if not FILE.with_name("visitors.key").exists():
+        with os.fdopen(os.open(FILE.with_name("visitors.key"), os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+            f.write(secrets.token_urlsafe(32))
     if "owner" not in logins:
         logins["owner"] = [FIRST[0], password()]; keep(logins)
     if works(FIRST):
@@ -205,6 +209,65 @@ def renew():
     number = next(u["id"] for u in call(owner, "GET", "/users") if u["username"] == user)
     logins["visitor"] = [user, new]; keep(logins)
     call(owner, "PUT", f"/users/{number}", {"password": new, "repeatPassword": new})
+
+
+class NotAllowed(Exception):
+    """A refusal that the visitor may read."""
+
+
+def hidden(what, text):
+    """The same text always gives the same letters, and without the key on this server nobody gets from the letters to the text."""
+    return hmac.new(b"visitors " + FILE.with_name("visitors.key").read_bytes(), f"{what} {text}".encode(), hashlib.sha256).hexdigest()
+
+
+def visitor_name(mail):
+    """Every login may read the list of users, and Fineract keeps the name of a removed user for ever. So a visitor's mail
+    address never goes into Fineract: the account has a name like this, and door.py puts it in the place of the address at sign-in."""
+    return "visitor-" + hidden("name", mail.strip().lower())[:12]
+
+
+def visitor_word(mail, password):
+    """What Fineract gets as password, always as it wants them: never twice the same character in a row."""
+    h = hidden("word", mail.strip().lower() + " " + password)
+    return "Ex-" + "".join(("abcdefghijkmnpqr" if n % 2 else "23456789ABCDEFGH")[int(c, 16)] for n, c in enumerate(h[:40]))
+
+
+def visitor_account(mail, password, until):
+    """An account of a visitor's own, for door.py."""
+    owner, name, word = tuple(json.loads(FILE.read_text())["owner"]), visitor_name(mail), visitor_word(mail, password)
+    number = next((u["id"] for u in call(owner, "GET", "/users") if u["username"] == name), None)
+    try:
+        if number is None:
+            role = next(r["id"] for r in call(owner, "GET", "/roles") if r["name"] == ROLES["visitor"][0])
+            return call(owner, "POST", "/users", {"username": name, "firstname": "Visitor", "lastname": "Only looking", "email": f"{name}@example.com", "officeId": 1, "roles": [role],
+                                                  "sendPasswordToEmail": False, "password": word, "repeatPassword": word, "passwordNeverExpires": True})["resourceId"]
+        if not works((name, word)):
+            call(owner, "PUT", f"/users/{number}", {"password": word, "repeatPassword": word})
+        return number
+    except Refused as e:
+        if number is not None and e.status in (400, 403):  # Fineract remembers the last passwords of a login
+            raise NotAllowed("Choose a password that you did not use here before.")
+        raise
+
+
+def visitor_tidy(known, now, days):
+    """Removes the visitors' accounts that have ended. One whose end is not known gets a new one."""
+    owner, left = tuple(json.loads(FILE.read_text())["owner"]), {}
+    for u in call(owner, "GET", "/users"):
+        if u["username"].startswith("visitor-"):
+            end = known.get(str(u["id"]), now + days * 86400)
+            if end <= now:
+                call(owner, "DELETE", f"/users/{u['id']}")
+            else:
+                left[u["id"]] = end
+    return left
+
+
+def visitor_sign_in(asked):
+    """What a visitor types at sign-in, as Fineract knows it. Anything without a mail address stays as it is."""
+    if isinstance(asked.get("username"), str) and "@" in asked["username"] and isinstance(asked.get("password"), str):
+        return {**asked, "username": visitor_name(asked["username"]), "password": visitor_word(asked["username"], asked["password"])}
+    return asked
 
 
 def check(web):
