@@ -105,5 +105,22 @@ main() {
     tried=$(LOGINS="$SECRETS/logins.json" python3 -B "$REPO/lender.py" check "$ADDRESS" 2>&1 | tail -1) && echo "$now $want" > "$BASE/checked" || true
     say "$(cut -c1-200 <<<"$tried")"
   fi
+
+  # The mail service sends the visitors' login to who asks for it. It reads it here, locked with its public key (visitor-key.pem),
+  # so nobody else can open it. The file is there only while the login has been tried and holds; else there is none.
+  local give=$BASE/public/_visitor.txt
+  if [ -s "$REPO/visitor-key.pem" ] && [ "$(cat "$BASE/checked" 2>/dev/null || true)" = "$now $want" ]; then
+    local seal; seal=$(cat "$REPO/visitor-key.pem" "$SECRETS/logins.json" "$REPO/lender.py" | sha256sum | cut -c1-16)
+    if [ ! -s "$give" ] || [ "$(cat "$BASE/given" 2>/dev/null || true)" != "$seal" ]; then
+      if LOGINS="$SECRETS/logins.json" python3 -B "$REPO/lender.py" lock-visitor "$REPO/visitor-key.pem" > "$BASE/given.new" 2>/dev/null; then
+        chmod 644 "$BASE/given.new"; mv "$BASE/given.new" "$give"; echo "$seal" > "$BASE/given"
+        say "handed the visitors' login to the mail service, locked"
+      else
+        rm -f "$give"
+      fi
+    fi
+  else
+    rm -f "$give"
+  fi
 }
 main "$@"; exit
