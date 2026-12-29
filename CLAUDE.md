@@ -15,4 +15,5 @@
 - The versions are fixed in `update.sh`. A new Fineract changes its database at its first start and cannot go back: try it on a copy, and ask first.
 - Behind Caddy, Fineract needs `X-Forwarded-Port 443`, or signing in fails with an error about a port.
 - A change to `server.sh` or `azure.sh` reaches the server only when Martijn runs `bash azure.sh start` in Cloud Shell.
+- `azure.sh` looks for the lender in all subscriptions this sign-in can see, because Cloud Shell can open in another one (seen on 29 December 2026). It makes a server only when each of them, and the web address, says there is none.
 - Anything that costs money, opens the server further or removes data waits for Martijn's yes.

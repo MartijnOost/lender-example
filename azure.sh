@@ -15,7 +15,43 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME=lender-example WEB=lender.transformaitive.com
-SUB=$(az account show --query name -o tsv 2>/dev/null) || { echo "Azure does not know you here. Open https://shell.azure.com, choose Bash, and try again."; exit 1; }
+az account show -o none 2>/dev/null || { echo "Azure does not know you here. Open https://shell.azure.com, choose Bash, and try again."; exit 1; }
+
+# Cloud Shell can open in another subscription than the one the lender is in. So look in all of them, the open one first.
+# The choice holds for this script only; what Cloud Shell itself has open stays as it is.
+SUB_ID='' SUB=''
+az() { if [ -n "$SUB_ID" ] && [ "$1" != account ]; then command az "$@" --subscription "$SUB_ID"; else command az "$@"; fi; }
+find_lender() {
+  local all id name there unknown=''
+  all=$(az account list --query "sort_by([?state=='Enabled'], &to_string(!isDefault))[].[id, name]" -o tsv) || { echo "Azure did not say which subscriptions you have. Try again."; exit 1; }
+  while IFS=$'\t' read -r id name; do
+    [ -n "$id" ] || continue
+    there=$(command az group exists -n $NAME --subscription "$id" </dev/null 2>/dev/null) || there=unknown
+    case $there in
+      true) SUB_ID=$id SUB=$name; return ;;
+      false) ;;
+      *) unknown="$unknown '$name'" ;;
+    esac
+  done <<<"$all"
+  if [ -n "$unknown" ]; then echo "The lender was not found, and Azure gave no answer for:$unknown. Nothing was done. Try again."; exit 1; fi
+}
+case "${1:-}" in
+start)
+  find_lender
+  if [ -z "$SUB_ID" ]; then
+    # A second server would cost money for nothing.
+    if curl -fsS -m 10 https://$WEB/_status.txt >/dev/null 2>&1; then
+      echo "https://$WEB already runs, but not in a subscription that this sign-in can see. No second server was made."; exit 1
+    fi
+    SUB_ID=$(az account show --query id -o tsv) SUB=$(az account show --query name -o tsv)
+  fi ;;
+logins|visitor)
+  find_lender
+  [ -n "$SUB_ID" ] || { echo "The lender is in none of the subscriptions that this sign-in can see."; exit 1; } ;;
+remove)
+  find_lender
+  [ -n "$SUB_ID" ] || { echo "There is nothing to remove in the subscriptions that this sign-in can see."; exit 0; } ;;
+esac
 # Everything stands in one group, so it can go in one go.
 ip() { az network public-ip show -g $NAME -n $NAME --query ipAddress -o tsv; }
 on_server() { az vm run-command invoke -g $NAME -n $NAME --command-id RunShellScript --scripts "$1" --query 'value[0].message' -o tsv; }
@@ -23,7 +59,10 @@ on_server() { az vm run-command invoke -g $NAME -n $NAME --command-id RunShellSc
 case "${1:-}" in
 start)
   echo "Subscription: $SUB"
-  if ! az vm show -g $NAME -n $NAME -o none 2>/dev/null; then
+  # Only a clear answer that there is no server leads to making one.
+  GROUP=$(az group exists -n $NAME)
+  if [ "$GROUP" = true ]; then HAVE=$(az vm list -g $NAME --query "[?name=='$NAME'].name" -o tsv); else HAVE=; fi
+  if [ -z "$HAVE" ]; then
     for part in Microsoft.Compute Microsoft.Network Microsoft.Storage; do
       [ "$(az provider show -n $part --query registrationState -o tsv)" = Registered ] || { echo "Switching on $part..."; az provider register -n $part --wait; }
     done
@@ -71,7 +110,11 @@ start)
   echo; echo "Done. The server's address is $(ip). $WEB has to point to it."
   ;;
 ready)
-  curl -fsS -m 10 https://$WEB/_status.txt 2>/dev/null || on_server "tail -n 8 /opt/lender-example/public/_status.txt || tail -n 5 /var/log/cloud-init-output.log"
+  curl -fsS -m 10 https://$WEB/_status.txt 2>/dev/null || {
+    find_lender
+    [ -n "$SUB_ID" ] || { echo "The lender is in none of the subscriptions that this sign-in can see."; exit 1; }
+    on_server "tail -n 8 /opt/lender-example/public/_status.txt || tail -n 5 /var/log/cloud-init-output.log"
+  }
   ;;
 logins)
   on_server "python3 -B /opt/lender-example/repo/lender.py logins"
@@ -82,7 +125,6 @@ visitor)
   if [ "${2:-}" = new ]; then on_server "python3 -B $AT renew && python3 -B $AT visitor"; else on_server "python3 -B $AT visitor"; fi
   ;;
 remove)
-  [ "$(az group exists -n $NAME)" = true ] || { echo "There is nothing to remove."; exit 0; }
   az resource list -g $NAME --query '[].{name:name, type:type}' -o table
   read -rp "This removes all of this, and everything on it, from $SUB. Type yes: " yes
   [ "$yes" = yes ] || { echo "Nothing was removed."; exit 0; }
