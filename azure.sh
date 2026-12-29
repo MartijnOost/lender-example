@@ -7,8 +7,14 @@
 #   bash azure.sh logins      shows the logins in this window only
 #   bash azure.sh visitor     shows the login for visitors, who may only look
 #   bash azure.sh visitor new   gives it a new password; the old one stops at once
+#   bash azure.sh update      gives the server the newest server.sh
+#   bash azure.sh restart     restarts the server; away for a few minutes
+#   bash azure.sh renew       makes a new login for visitors and shows it nowhere; the mail service hands it out
+#   bash azure.sh access      lets the job in .github/workflows/server.yml do update, restart and renew, and nothing else.
+#                             Once; "access off" ends it
 #   bash azure.sh remove      takes everything away, so nothing costs money any more
 #
+# update, restart, renew and ready need no Cloud Shell: the job "Server" on GitHub does them.
 # From the internet only the web address is open, with Fineract's own sign-in in front. There is no way in with SSH; what
 # this script asks of the server goes through Azure itself. A change to what the server does is a merge in this
 # repository; the server looks every minute.
@@ -45,7 +51,7 @@ start)
     fi
     SUB_ID=$(az account show --query id -o tsv) SUB=$(az account show --query name -o tsv)
   fi ;;
-logins|visitor)
+logins|visitor|update|restart|renew|access)
   find_lender
   [ -n "$SUB_ID" ] || { echo "The lender is in none of the subscriptions that this sign-in can see."; exit 1; } ;;
 remove)
@@ -54,6 +60,13 @@ remove)
 esac
 # Everything stands in one group, so it can go in one go.
 ip() { az network public-ip show -g $NAME -n $NAME --query ipAddress -o tsv; }
+AT=/opt/lender-example/repo/lender.py
+# Azure says "gone well" also when the command on the server failed, so the command itself says when it did it.
+new_visitor() { on_server "rm -f /opt/lender-example/public/_visitor.txt; python3 -B $AT renew && echo RENEWED; systemctl start lender-update.service"; }
+update_server() {
+  local told; told=$(on_server "$(cat server.sh; echo; echo echo UP TO DATE)") || return 1
+  grep '^UP TO DATE' <<<"$told" || { tail -5 <<<"$told"; echo "The server did not get through server.sh."; return 1; }
+}
 on_server() { az vm run-command invoke -g $NAME -n $NAME --command-id RunShellScript --scripts "$1" --query 'value[0].message' -o tsv; }
 
 case "${1:-}" in
@@ -105,7 +118,7 @@ start)
       --nsg $NAME --public-ip-address $NAME --storage-sku StandardSSD_LRS --custom-data server.sh --only-show-errors -o none
   else
     echo "The server is there. It gets the newest server.sh."
-    on_server @server.sh | tail -5
+    update_server
   fi
   echo; echo "Done. The server's address is $(ip). $WEB has to point to it."
   ;;
@@ -120,9 +133,47 @@ logins)
   on_server "python3 -B /opt/lender-example/repo/lender.py logins"
   ;;
 visitor)
-  AT=/opt/lender-example/repo/lender.py
   echo "Asking the server. This takes about a minute. Send this to who asked for it: https://$WEB"
-  if [ "${2:-}" = new ]; then on_server "rm -f /opt/lender-example/public/_visitor.txt; python3 -B $AT renew && python3 -B $AT visitor; systemctl start lender-update.service"; else on_server "python3 -B $AT visitor"; fi
+  if [ "${2:-}" = new ]; then new_visitor >/dev/null; fi
+  on_server "python3 -B $AT visitor"
+  ;;
+update)
+  update_server
+  ;;
+restart)
+  az vm restart -g $NAME -n $NAME -o none
+  echo "The server was restarted."
+  ;;
+renew)
+  # What the server answers is not shown: the job's log on GitHub is for anyone.
+  if new_visitor 2>/dev/null | grep -q '^RENEWED'; then echo "The visitors have a new login. The old one stopped. The server tries it and then hands it to the mail service."
+  else echo "The visitors' login could not be renewed."; exit 1; fi
+  ;;
+access)
+  # No key and no password: Azure believes GitHub's own statement of which repository and branch is asking. The identity
+  # stands in the lender's own group and has rights on nothing else, so it goes when the lender goes.
+  JOB=$NAME-job ROLE='The job Server of lender-example'
+  if [ "${2:-}" = off ]; then az identity delete -g $NAME -n $JOB; echo "Ended. The job on GitHub can do nothing here any more."; exit 0; fi
+  [ "$(az provider show -n Microsoft.ManagedIdentity --query registrationState -o tsv)" = Registered ] || az provider register -n Microsoft.ManagedIdentity --wait
+  PLACE=$(az vm show -g $NAME -n $NAME --query location -o tsv) GROUP=/subscriptions/$SUB_ID/resourceGroups/$NAME
+  az identity create -g $NAME -n $JOB -l "$PLACE" -o none
+  az identity federated-credential create -g $NAME --identity-name $JOB -n github-main --issuer https://token.actions.githubusercontent.com \
+    --subject 'repo:MartijnOost@4488837/lender-example@1514145400:ref:refs/heads/main' --audiences api://AzureADTokenExchange -o none
+  # On this one server: look, run what this script asks, restart. Not make, change or remove it.
+  if [ "$(az role definition list --name "$ROLE" --custom-role-only --scope "$GROUP" --query 'length(@)' -o tsv)" = 0 ]; then
+    az role definition create -o none --role-definition "{\"Name\": \"$ROLE\", \"Description\": \"See, restart and ask the lender's server\", \"AssignableScopes\": [\"$GROUP\"],
+      \"Actions\": [\"Microsoft.Resources/subscriptions/resourceGroups/read\", \"Microsoft.Compute/virtualMachines/read\", \"Microsoft.Compute/virtualMachines/instanceView/read\",
+        \"Microsoft.Compute/virtualMachines/runCommand/action\", \"Microsoft.Compute/virtualMachines/restart/action\"]}"
+  fi
+  WHO=$(az identity show -g $NAME -n $JOB --query principalId -o tsv)
+  # Azure needs a moment before it knows a new identity and a new role everywhere.
+  for try in 1 2 3 4 5 6; do
+    az role assignment create --assignee-object-id "$WHO" --assignee-principal-type ServicePrincipal --role "$ROLE" --scope "$GROUP" -o none && break
+    [ $try -lt 6 ] || { echo "The rights could not be given. Run this again."; exit 1; }
+    sleep 20
+  done
+  echo; echo "Done. For .github/workflows/server.yml, and no secret:"
+  az identity show -g $NAME -n $JOB --query '{CLIENT:clientId, TENANT:tenantId}' -o json
   ;;
 remove)
   az resource list -g $NAME --query '[].{name:name, type:type}' -o table
@@ -131,5 +182,5 @@ remove)
   az group delete -n $NAME --yes
   echo "Removed. $WEB still points to the old address: take that away too."
   ;;
-*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

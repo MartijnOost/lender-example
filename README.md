@@ -9,7 +9,7 @@ It lends to other made-up companies: "pay later" for the customers of a shop, an
 - https://lender.transformaitive.com, with Fineract's own sign-in in front
 - https://lender.transformaitive.com/_status.txt says what the server did last
 
-The server stands on Microsoft Azure. It looks at `main` here every minute and does what `update.sh` says. No key to Azure is kept here.
+The server stands on Microsoft Azure. It looks at `main` here every minute and does what `update.sh` says. No key to Azure is kept here: Azure knows the job `Server` of this repository, and lets it do three things on this one server.
 
 ## Start it
 
@@ -26,6 +26,8 @@ Instead of `start`: `ready` (what did the server do last), `logins` (shows the l
 | File | What |
 |---|---|
 | `azure.sh` | Makes, shows and removes the server. Run by hand |
+| `.github/workflows/server.yml` | Gives the server a new `server.sh`, restarts it or renews the visitors' login, without a password or key |
+| `after.sh` | Looks whether the server is well after that |
 | `server.sh` | Runs once on a new server: Docker, this repository, and a look at it every minute |
 | `update.sh` | What the server then does, every minute, only when something changed |
 | `lender.py` | Replaces the well-known first passwords, then makes the logins, customers, products and loans |
